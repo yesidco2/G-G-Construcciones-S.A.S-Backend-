@@ -38,6 +38,7 @@ spring:
     deserialization:
       fail-on-unknown-properties: true
 server:
+  port: ${PORT:8080}
   forward-headers-strategy: native
   tomcat:
     remoteip:
