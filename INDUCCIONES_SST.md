@@ -1,68 +1,114 @@
-# Inducciones SST por obra
+# Módulo de inducciones SST
 
-La migración Flyway `V21__inducciones_sst.sql` agrega el catálogo, las versiones, las asignaciones, la cuadrilla, los verificadores de PIN, las respuestas y el historial de entregas con sus fotos y revisiones. El material inicial de Trabajo en alturas está marcado como ejemplo pendiente de revisión. El responsable SST puede preparar material para su obra y publicar nuevas versiones desde el panel. Cada asignación conserva la versión elegida.
+## Objetivo
 
-## Configuración y permisos
+Registrar inducciones por obra sin convertir la validación de una entrega en autorización automática para iniciar una tarea. El responsable SST controla contenido, asignación y revisión; el trabajador accede mediante enlace compartido y PIN individual, sin cuenta Supabase.
 
-- Configura `APP_SST_PIN_SECRET` con un secreto aleatorio de al menos 32 bytes y conserva el mismo valor entre réplicas y despliegues. Cambiarlo invalida los PIN emitidos. Se pueden regenerar individualmente desde el panel.
-- El panel usa Supabase Auth y la sesión verificada con Turnstile. Pueden gestionar las inducciones los administradores activos y los ingenieros activos asignados a la obra. El backend comprueba ese permiso incluso al consultar una foto.
-- El enlace usa un UUID generado en el backend. Se genera un solo QR en el navegador, sin servicios externos. Los números de lista distinguen homónimos.
-- Los PIN de seis dígitos se generan con `SecureRandom` y se guardan como HMAC-SHA-256 con un secreto del servidor. Cada valor emitido se reserva dentro de su asignación. Se permiten hasta cinco fallos por trabajador en 15 minutos.
-- El token opaco dura cuatro horas como máximo y solo permite consultar o modificar la entrega de ese trabajador. Un nuevo acceso, la regeneración del PIN y el cierre revocan el acceso previo. Las operaciones públicas también comprueban que la obra continúa activa.
-- Las fotos se decodifican y reprocesan para eliminar metadatos. El PNG queda en una columna privada de PostgreSQL. Se devuelve como binario con `Cache-Control: no-store` tras comprobar el permiso. Protege los respaldos de la base con los mismos controles aplicados a la evidencia y define su plazo de conservación antes de usar el flujo en una obra real.
-- La revisión de una entrega y la autorización para comenzar una tarea son decisiones separadas.
+## Modelo
+
+- **Material:** contenido y cuestionario versionados.
+- **Asignación:** instancia de un material para una obra y cuadrilla.
+- **Trabajador asignado:** nombre, número diferenciador, verificador de PIN y estado.
+- **Respuesta:** selección e intentos por pregunta.
+- **Entrega:** envío idempotente con evidencia privada.
+- **Revisión:** decisión, responsable, fecha y observación.
+
+Estados: `PENDIENTE`, `POR_REVISAR`, `VALIDADA` y `CORRECCION`.
+
+## Flujo del responsable
+
+1. Consulta/publica un material en la obra.
+2. Crea una asignación con los nombres de la cuadrilla.
+3. Recibe un enlace/QR compartido y PIN únicos visibles al crearlos.
+4. Consulta estados y detalles.
+5. Regenera un PIN si es necesario; el anterior queda inválido.
+6. Revisa cuestionario y evidencia.
+7. Valida o devuelve con observación.
+8. Cierra la asignación para invalidar enlace y tokens vigentes.
+
+Todas las rutas comprueban que el actor pueda gestionar la obra.
+
+## Flujo del trabajador
+
+1. Abre `#induccion/{asignacion}`.
+2. Busca y selecciona su nombre.
+3. Verifica el PIN y recibe un token temporal.
+4. Lee el material y responde el cuestionario.
+5. Reintenta únicamente respuestas incorrectas; los aciertos permanecen.
+6. Adjunta una foto del EPP y envía con una referencia UUID.
+7. Si recibe corrección, sustituye la foto sin repetir el cuestionario aprobado.
 
 ## API del panel
 
-Prefijo `/api/panel/obras/{obra}/inducciones`. Envía los encabezados de sesión del panel con `apiFetch`. Los cuerpos son JSON.
+Prefijo: `/api/panel/obras/{obra}/inducciones`.
 
-| Método y ruta relativa | Solicitud y respuesta |
-|---|---|
-| GET `/catalogo` | Lista las versiones visibles con `id, titulo, version, ejemplo`. |
-| POST `/catalogo` | Recibe `material` opcional, `titulo` y `contenido`. Devuelve `id, version`. Si se indica `material`, crea una versión para ese material de la obra. |
-| GET `/asignaciones` | Lista `id, titulo, version, ejemplo, creada_en, cerrada_en`. |
-| POST `/asignaciones` | Recibe `material, version, nombres` (1 a 500). Devuelve `id` y `pins[]` con `id, nombre, numero, pin`. |
-| POST `/asignaciones/{id}/cerrar` | Cierra la asignación y revoca los tokens. |
-| GET `/asignaciones/{id}/trabajadores` | Devuelve `id, nombre, numero, estado` para cada trabajador. |
-| GET `/asignaciones/{id}/trabajadores/{persona}` | Devuelve trabajador, `material`, `respuestas`, última `entrega` e `historial` de envíos y revisiones. |
-| POST `/asignaciones/{id}/trabajadores/{persona}/pin` | Emite el nuevo `pin` y revoca el acceso anterior. |
-| POST `/asignaciones/{id}/trabajadores/{persona}/foto` | Recibe `entrega` y devuelve la foto binaria de ese envío. |
-| POST `/asignaciones/{id}/trabajadores/{persona}/revision` | Recibe `entrega, validar, observacion`. Si `validar` es falso, exige observación. Rechaza una revisión desactualizada con 409. |
+| Método y ruta relativa | Propósito |
+| --- | --- |
+| `GET /catalogo` | Lista materiales disponibles. |
+| `POST /catalogo` | Publica una nueva versión. |
+| `GET /asignaciones` | Lista asignaciones y contadores. |
+| `POST /asignaciones` | Crea asignación y devuelve acceso compartido/PIN iniciales. |
+| `POST /asignaciones/{id}/cerrar` | Cierra e invalida accesos. |
+| `GET /asignaciones/{id}/trabajadores` | Lista la cuadrilla y sus estados. |
+| `GET /asignaciones/{id}/trabajadores/{persona}` | Detalle, material, respuestas e historial. |
+| `POST /asignaciones/{id}/trabajadores/{persona}/pin` | Regenera el PIN. |
+| `POST /asignaciones/{id}/trabajadores/{persona}/foto` | Obtiene evidencia privada de una entrega. |
+| `POST /asignaciones/{id}/trabajadores/{persona}/revision` | Valida o devuelve una entrega. |
+| `GET /historico` | Resume todas las jornadas de la obra y sus porcentajes de entrega/validación. |
+| `GET /asignaciones/{id}/historico` | Devuelve la fotografía histórica de la jornada, participantes, respuestas e informes emitidos. |
+| `GET /asignaciones/{id}/informe/general.pdf` | Genera el informe general sin fotografías. |
+| `GET /asignaciones/{id}/informe/evidencias.pdf` | Genera el informe privado con evidencias fotográficas. |
 
-El contenido tiene la forma `{secciones: [{titulo, texto}], preguntas: [{texto, opciones, correcta, seccion}]}`. Los índices comienzan en cero. Las respuestas registradas contienen `pregunta, opcion, correcta, intentada_en`. Los envíos contienen `id, enviada_en, revisada_en, revisor_uid, decision, observacion` en el panel.
+## Histórico, métricas e informes
+
+- Una asignación cerrada es una jornada histórica de solo lectura. Los pendientes se presentan como `NO_REALIZO` sin alterar el estado operativo guardado.
+- **Entregó** significa que existe al menos una entrega; **completó** significa exclusivamente que el estado final es `VALIDADA`.
+- Los porcentajes usan como denominador todos los trabajadores asignados y redondean al entero más cercano.
+- Los registros anteriores a V24 aparecen automáticamente: no requieren migración destructiva ni regeneración.
+- Los dos PDF incluyen código único, fecha en `America/Bogota`, generador y huella SHA-256. Cada generación queda auditada en `apoyo.sst_informe_auditoria`.
+- El informe general contiene métricas, estados y trazabilidad del cuestionario, sin fotos. El informe de evidencias contiene las fotos privadas y la huella individual de cada archivo.
+- Ambos informes requieren acceso vigente a la obra; no se exponen por rutas públicas ni por el acceso temporal del trabajador.
 
 ## API del trabajador
 
-La URL del portal termina en `#induccion/{id}`. El prefijo de API es `/api/inducciones/{id}`. El navegador mantiene el token en memoria y lo envía en `X-Induccion-Token` desde que valida el PIN.
+Prefijo: `/api/inducciones/{asignacion}`.
 
-| Método y ruta relativa | Solicitud y respuesta |
-|---|---|
-| GET `/nombres?buscar=…&pagina=0` | Busca en toda la cuadrilla, sin distinguir tildes ni mayúsculas. Devuelve `total` y hasta 20 `personas` con `id, nombre, numero`. |
-| POST `/acceso` | Recibe `trabajador, pin` como JSON, con el PIN como cadena. Devuelve `token`, 401 si el PIN es incorrecto y 429 al alcanzar el límite. |
-| GET `/entrega` | Consulta la propia entrega, sección por sección, con preguntas sin clave de respuesta, progreso y observación. |
-| POST `/respuestas` | Recibe `pregunta, opcion` como JSON. Devuelve el resultado guardado para ese punto. |
-| POST `/entrega` | Recibe multipart con `archivo` y una `referencia` UUID. Requiere todos los aciertos. Reutiliza la referencia si se reintenta el mismo archivo. |
-| GET `/foto` | Devuelve el PNG privado de la última entrega propia. |
+| Método y ruta relativa | Propósito |
+| --- | --- |
+| `GET /nombres?buscar=&pagina=0` | Busca en toda la cuadrilla; solo devuelve nombre y diferenciador. |
+| `POST /acceso` | Verifica `{ trabajador, pin }` y devuelve token. |
+| `GET /entrega` | Devuelve material, progreso, respuestas propias y estado. |
+| `POST /respuestas` | Evalúa `{ pregunta, opcion }`. |
+| `POST /entrega` | Multipart con `referencia` UUID y `archivo`. |
+| `GET /foto` | Devuelve la evidencia propia vigente. |
 
-Un token inválido devuelve 403. Una asignación inexistente o cerrada devuelve 404. Los estados de API son `PENDIENTE`, `POR_REVISAR`, `VALIDADA` y `CORRECCION`. Un nuevo envío tras corrección conserva las respuestas y agrega una foto al historial.
+Después del acceso, todas las operaciones usan `X-Induccion-Token`.
 
-## Pruebas
+## Seguridad y privacidad
 
-`mvnw test` en backend y `npm test` en frontend. Las pruebas del backend usan el perfil de pruebas del repositorio y aplican las migraciones.
+- PIN de seis dígitos generado criptográficamente; solo se muestra al emitirlo.
+- Verificador protegido con `APP_SST_PIN_SECRET`; no se guarda PIN en texto claro.
+- Límite de intentos y bloqueo temporal.
+- Token opaco limitado a asignación/persona y revocado al cerrar o regenerar PIN.
+- Fotos privadas con `no-store`.
+- La lista compartida no expone PIN, respuestas, estados, documentos ni cédulas.
+- Logs HTTP detallados permanecen desactivados para evitar información sensible.
 
-## Arranque local con el Supabase del equipo
+## Idempotencia y concurrencia
 
-El historial vigente vive en `seguridad`. El registro de baseline que quedó en `public` se conserva cuando contiene únicamente el mismo baseline. El esquema anterior `gyg` conserva su historial por separado.
+El cliente genera una `referencia` UUID por envío. Reintentar la misma operación no crea una entrega duplicada. Una revisión identifica la entrega exacta y rechaza decisiones desactualizadas. Si falla la foto, las respuestas aprobadas permanecen guardadas.
 
-El Supabase del equipo ya aplicó `V20__perfil_y_documentos.sql`, que aún no está en este repositorio. Para ese entorno, activa `--app.flyway.allow-applied-profile-v20=true`. La excepción requiere que esa sea la única migración aplicada que falta. Los checksums y las demás migraciones se validan. Cuando el archivo original esté disponible, incorpora el archivo y retira la excepción.
+## Contenido inicial
 
-Desde PowerShell, en la raíz del backend, carga el `.env` y arranca con el perfil `dev` para usar Turnstile en localhost. Hibernate valida `public` y Flyway registra las migraciones SST en `seguridad`. Las tablas de evidencias están en el esquema privado `apoyo`.
+El material de trabajo en alturas es un ejemplo pendiente de revisión del responsable SST. No debe utilizarse como autorización, certificación ni sustituto de la evaluación de riesgos específica de la obra.
 
-```powershell
-Get-Content -LiteralPath '.env' | ForEach-Object {
-    if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
-    }
-}
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=dev' '-Dspring-boot.run.arguments=--server.address=127.0.0.1 --spring.jpa.hibernate.ddl-auto=validate --spring.jpa.show-sql=false --spring.jpa.properties.hibernate.default_schema=public --app.flyway.allow-applied-profile-v20=true --app.auth.admin-emails='
-```
+## Verificación mínima
+
+- Un QR por asignación y PIN distinto por trabajador.
+- PIN ajeno rechazado y PIN anterior invalidado al regenerar.
+- Aciertos conservados al corregir preguntas.
+- Envío bloqueado sin cuestionario completo o foto.
+- Reenvío tras observación sin repetir cuestionario.
+- Aislamiento de fotos/respuestas entre trabajadores.
+- Denegación para un gestor sin permisos sobre la obra.
+- Cierre que invalida lista, tokens y cambios.

@@ -155,7 +155,7 @@ public class InduccionService {
 
     public void revisar(long obra, Usuario actor, UUID assignment, UUID worker,
             UUID submission, boolean validar, String observacion) {
-        panelAssignment(obra, actor, assignment);
+        requireOpen(panelAssignment(obra, actor, assignment));
         var row = worker(assignment, worker);
         String nota = observacion == null ? "" : observacion.strip();
         if (nota.length() > 1000 || (!validar && nota.isBlank())) {
