@@ -25,6 +25,7 @@ public class ContactoRequest {
     @Pattern(regexp = "^[^<>]*$", message = "La empresa contiene caracteres no permitidos")
     private String empresa;
 
+    @NotBlank(message = "El correo es requerido")
     @Size(max = 254, message = "El correo no puede superar 254 caracteres")
     @Email(message = "El correo debe ser un email valido")
     @Pattern(
@@ -34,6 +35,7 @@ public class ContactoRequest {
     private String correo;
 
     @Pattern(regexp = "^$|^\\+?[0-9][0-9 ()-]{6,19}$", message = "El telefono no tiene un formato valido")
+    @NotBlank(message = "El teléfono es requerido")
     private String telefono;
 
     @NotBlank(message = "El tipo de servicio es requerido")

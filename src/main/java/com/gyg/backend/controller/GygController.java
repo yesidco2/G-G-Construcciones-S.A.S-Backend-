@@ -116,11 +116,6 @@ public class GygController {
                     "campo", violation.getPropertyPath().toString(),
                     "motivo", violation.getMessage()));
         }
-        if (request.getCorreo() == null && request.getTelefono() == null) {
-            invalidFields.add(Map.of(
-                    "campo", "correo",
-                    "motivo", "debe proporcionar correo o teléfono"));
-        }
         if (request.getMensaje() != null && countLinks(request.getMensaje()) > 2) {
             invalidFields.add(Map.of(
                     "campo", "mensaje",
@@ -192,6 +187,22 @@ public class GygController {
                     .header(HttpHeaders.CACHE_CONTROL, "no-store")
                     .header("X-Content-Type-Options", "nosniff")
                     .body(gygService.getSeguimientoFoto(request.getCodigo(), fotoId));
+        } catch (ResourceNotFoundException notFound) {
+            rateLimitSeguimientoFallido(httpRequest);
+            throw notFound;
+        }
+    }
+
+    @PostMapping("/obras/seguimiento/documentos/{id}")
+    public ResponseEntity<byte[]> getDocumento(
+            @PathVariable @Positive Long id, @Valid @RequestBody SeguimientoRequest request,
+            HttpServletRequest httpRequest) {
+        rateLimitSeguimiento(httpRequest);
+        try {
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(gygService.getDocumento(request.getCodigo(), id));
         } catch (ResourceNotFoundException notFound) {
             rateLimitSeguimientoFallido(httpRequest);
             throw notFound;
