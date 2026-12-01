@@ -9,7 +9,6 @@ La fuente ejecutable del contrato es OpenAPI (`/v3/api-docs`). Esta guía agrupa
 | `GET /api/institucional` | Información institucional. |
 | `GET /api/datos-legales` | Datos legales públicos. |
 | `POST /api/contacto` | Solicitud de contacto con consentimiento y CAPTCHA cuando aplica. |
-| `POST /api/newsletter` | Suscripción con consentimiento y CAPTCHA. |
 | `GET /api/chat/config` | Indica si está disponible el proveedor generativo. |
 | `POST /api/chat` | Consulta al motor local/Gemini con las reglas de consentimiento. |
 | `POST /api/obras/seguimiento` | Consulta una obra mediante código enviado en JSON. |

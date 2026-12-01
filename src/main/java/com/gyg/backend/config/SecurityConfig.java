@@ -100,7 +100,7 @@ public class SecurityConfig {
                             .hasRole("ADMIN")
                             .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "INGENIERO")
                             .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/api/contacto", "/api/chat", "/api/newsletter")
+                            .requestMatchers(HttpMethod.POST, "/api/contacto", "/api/chat")
                             .permitAll()
                             .anyRequest().authenticated();
                 })
