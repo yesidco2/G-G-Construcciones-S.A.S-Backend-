@@ -1,29 +1,53 @@
-# Getting Started
+# Guía de contribución
 
-### Reference Documentation
-For further reference, please consider the following sections:
+## Preparación
 
-* [Official Apache Maven documentation](https://maven.apache.org/guides/index.html)
-* [Spring Boot Maven Plugin Reference Guide](https://docs.spring.io/spring-boot/4.0.7/maven-plugin)
-* [Create an OCI image](https://docs.spring.io/spring-boot/4.0.7/maven-plugin/build-image.html)
-* [Spring Web](https://docs.spring.io/spring-boot/4.0.7/reference/web/servlet.html)
-* [Spring Data JPA](https://docs.spring.io/spring-boot/4.0.7/reference/data/sql.html#data.sql.jpa-and-spring-data)
-* [Validation](https://docs.spring.io/spring-boot/4.0.7/reference/io/validation.html)
-* [Spring Boot DevTools](https://docs.spring.io/spring-boot/4.0.7/reference/using/devtools.html)
+1. Instala JDK 17.
+2. Copia `.env.example` a `.env` y completa valores locales seguros.
+3. Ejecuta con Maven Wrapper; no es necesario instalar Maven globalmente.
+4. No uses una base productiva para pruebas destructivas.
 
-### Guides
-The following guides illustrate how to use some features concretely:
+## Flujo recomendado
 
-* [Building a RESTful Web Service](https://spring.io/guides/gs/rest-service/)
-* [Serving Web Content with Spring MVC](https://spring.io/guides/gs/serving-web-content/)
-* [Building REST services with Spring](https://spring.io/guides/tutorials/rest/)
-* [Accessing Data with JPA](https://spring.io/guides/gs/accessing-data-jpa/)
-* [Validation](https://spring.io/guides/gs/validating-form-input/)
+```powershell
+git switch dev
+git pull origin dev
+git switch -c feat/nombre-corto
+```
 
-### Maven Parent overrides
+Antes del commit:
 
-Due to Maven's design, elements are inherited from the parent POM to the project POM.
-While most of the inheritance is fine, it also inherits unwanted elements like `<license>` and `<developers>` from the parent.
-To prevent this, the project POM contains empty overrides for these elements.
-If you manually switch to a different parent and actually want the inheritance, you need to remove those overrides.
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd verify
+```
 
+Usa prefijos `feat:`, `fix:`, `docs:`, `test:`, `refactor:` o `chore:`. Mantén cambios funcionales, migraciones y documentación relacionada en commits comprensibles.
+
+## Cambios de API
+
+- Conserva compatibilidad cuando sea posible.
+- Actualiza OpenAPI/anotaciones, DTO, pruebas y `docs/api.md`.
+- Coordina el cambio con el frontend.
+- No expongas entidades JPA directamente si contienen campos internos.
+
+## Cambios de base de datos
+
+- Agrega una migración nueva; nunca reescribas una aplicada.
+- Verifica base vacía y actualización desde el esquema vigente.
+- Documenta efectos, reversibilidad y dependencias de despliegue.
+
+## Seguridad
+
+- No registres JWT, PIN, contraseñas, códigos, respuestas ni archivos.
+- No subas `.env`, claves de servicio ni volcados de base de datos.
+- Valida autorización dentro del servicio, incluso si la ruta ya tiene una regla global.
+- Añade pruebas negativas de permisos y alcance.
+
+## Referencias oficiales
+
+- [Spring Boot 3.5](https://docs.spring.io/spring-boot/3.5/)
+- [Spring Security](https://docs.spring.io/spring-security/reference/)
+- [Spring Data JPA](https://docs.spring.io/spring-data/jpa/reference/)
+- [Flyway](https://documentation.red-gate.com/flyway)
+- [Supabase Auth](https://supabase.com/docs/guides/auth)

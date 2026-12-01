@@ -1,8 +1,8 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      max-file-size: ${APP_MULTIPART_MAX_FILE_SIZE:5MB}
+      max-request-size: ${APP_MULTIPART_MAX_REQUEST_SIZE:6MB}
   application:
     name: GYG_Backend
   profiles:
