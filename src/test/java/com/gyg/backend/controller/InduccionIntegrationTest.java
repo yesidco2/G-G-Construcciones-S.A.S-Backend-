@@ -117,6 +117,25 @@ class InduccionIntegrationTest {
                 .andExpect(jsonPath("$.historial[0].revisor_uid").value("test-ADMIN"))
                 .andExpect(jsonPath("$.estado").value("VALIDADA"));
         mvc.perform(post(panel + "/asignaciones/" + id + "/cerrar").with(actor(Rol.ADMIN))).andExpect(status().isOk());
+        mvc.perform(get(panel + "/historico").with(actor(Rol.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumen.trabajadores").value(3))
+                .andExpect(jsonPath("$.resumen.entregaron").value(1))
+                .andExpect(jsonPath("$.resumen.validadas").value(1))
+                .andExpect(jsonPath("$.resumen.porcentaje_completado").value(33));
+        mvc.perform(get(panel + "/asignaciones/" + id + "/historico").with(actor(Rol.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trabajadores[0].estado_historico").value("VALIDADA"))
+                .andExpect(jsonPath("$.trabajadores[1].estado_historico").value("NO_REALIZO"));
+        mvc.perform(get(panel + "/asignaciones/" + id + "/informe/general.pdf").with(actor(Rol.ADMIN)))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().exists("X-Report-Code")).andExpect(header().exists("X-Report-Fingerprint"));
+        mvc.perform(get(panel + "/asignaciones/" + id + "/informe/evidencias.pdf").with(actor(Rol.ADMIN)))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
+        mvc.perform(get(panel + "/asignaciones/" + id + "/historico").with(actor(Rol.ADMIN)))
+                .andExpect(jsonPath("$.informes.length()").value(2));
+        postJson(detalle + "/revision", Map.of("entrega", second, "validar", false, "observacion", "Cambio tardío"),
+                actor(Rol.ADMIN)).andExpect(status().isNotFound());
         mvc.perform(get(publicUrl + "/nombres")).andExpect(status().isNotFound());
         enviar(publicUrl, token, second, png).andExpect(status().isNotFound());
         responder(publicUrl, token, 2, 0).andExpect(status().isNotFound());
