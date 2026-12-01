@@ -31,6 +31,7 @@ Reglas:
 - V12–V19: cuentas, esquemas técnicos, almacenamiento y Supabase Auth.
 - V20: perfiles y documentos.
 - V21: inducciones SST.
+- V24: auditoría de informes históricos de inducciones SST (tipo, generador, fecha y huella SHA-256).
 - V22: consentimiento del proveedor de chat.
 - V23: catálogo y tarifario del cotizador.
 

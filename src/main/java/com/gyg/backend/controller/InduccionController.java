@@ -2,6 +2,7 @@ package com.gyg.backend.controller;
 
 import com.gyg.backend.model.Usuario;
 import com.gyg.backend.service.InduccionService;
+import com.gyg.backend.service.InduccionReportService;
 import com.gyg.backend.service.InduccionService.Contenido;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.CacheControl;
@@ -24,9 +25,11 @@ public class InduccionController {
     private static final String PUBLIC = "/api/inducciones/{asignacion}";
     private static final String TOKEN = "X-Induccion-Token";
     private final InduccionService service;
+    private final InduccionReportService reports;
 
-    public InduccionController(InduccionService service) {
+    public InduccionController(InduccionService service, InduccionReportService reports) {
         this.service = service;
+        this.reports = reports;
     }
 
     @ModelAttribute
@@ -50,6 +53,11 @@ public class InduccionController {
         return service.asignaciones(obra, actor);
     }
 
+    @GetMapping(PANEL + "/historico")
+    Map<String, Object> historico(@PathVariable long obra, @AuthenticationPrincipal Usuario actor) {
+        return reports.historico(obra, actor);
+    }
+
     @PostMapping(PANEL + "/asignaciones")
     Map<String, Object> crear(@PathVariable long obra, @AuthenticationPrincipal Usuario actor,
             @RequestBody Crear input) {
@@ -65,6 +73,25 @@ public class InduccionController {
     List<Map<String, Object>> cuadrilla(@PathVariable long obra, @PathVariable UUID asignacion,
             @AuthenticationPrincipal Usuario actor) {
         return service.cuadrilla(obra, actor, asignacion);
+    }
+
+    @GetMapping(ASSIGNMENT + "/historico")
+    Map<String, Object> jornada(@PathVariable long obra, @PathVariable UUID asignacion,
+            @AuthenticationPrincipal Usuario actor) throws IOException {
+        return reports.jornada(obra, asignacion, actor);
+    }
+
+    @GetMapping(ASSIGNMENT + "/informe/{tipo}.pdf")
+    ResponseEntity<byte[]> informe(@PathVariable long obra, @PathVariable UUID asignacion,
+            @PathVariable String tipo, @AuthenticationPrincipal Usuario actor) throws IOException {
+        var report = reports.pdf(obra, asignacion, actor, tipo);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PDF)
+                .header("Content-Disposition", "attachment; filename=\"" + report.filename() + "\"")
+                .header("X-Report-Code", report.code().toString())
+                .header("X-Report-Fingerprint", report.fingerprint())
+                .body(report.bytes());
     }
 
     @PostMapping(WORKER + "/pin")

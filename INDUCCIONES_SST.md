@@ -54,6 +54,20 @@ Prefijo: `/api/panel/obras/{obra}/inducciones`.
 | `POST /asignaciones/{id}/trabajadores/{persona}/pin` | Regenera el PIN. |
 | `POST /asignaciones/{id}/trabajadores/{persona}/foto` | Obtiene evidencia privada de una entrega. |
 | `POST /asignaciones/{id}/trabajadores/{persona}/revision` | Valida o devuelve una entrega. |
+| `GET /historico` | Resume todas las jornadas de la obra y sus porcentajes de entrega/validación. |
+| `GET /asignaciones/{id}/historico` | Devuelve la fotografía histórica de la jornada, participantes, respuestas e informes emitidos. |
+| `GET /asignaciones/{id}/informe/general.pdf` | Genera el informe general sin fotografías. |
+| `GET /asignaciones/{id}/informe/evidencias.pdf` | Genera el informe privado con evidencias fotográficas. |
+
+## Histórico, métricas e informes
+
+- Una asignación cerrada es una jornada histórica de solo lectura. Los pendientes se presentan como `NO_REALIZO` sin alterar el estado operativo guardado.
+- **Entregó** significa que existe al menos una entrega; **completó** significa exclusivamente que el estado final es `VALIDADA`.
+- Los porcentajes usan como denominador todos los trabajadores asignados y redondean al entero más cercano.
+- Los registros anteriores a V24 aparecen automáticamente: no requieren migración destructiva ni regeneración.
+- Los dos PDF incluyen código único, fecha en `America/Bogota`, generador y huella SHA-256. Cada generación queda auditada en `apoyo.sst_informe_auditoria`.
+- El informe general contiene métricas, estados y trazabilidad del cuestionario, sin fotos. El informe de evidencias contiene las fotos privadas y la huella individual de cada archivo.
+- Ambos informes requieren acceso vigente a la obra; no se exponen por rutas públicas ni por el acceso temporal del trabajador.
 
 ## API del trabajador
 
