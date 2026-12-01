@@ -116,11 +116,6 @@ public class GygController {
                     "campo", violation.getPropertyPath().toString(),
                     "motivo", violation.getMessage()));
         }
-        if (request.getCorreo() == null && request.getTelefono() == null) {
-            invalidFields.add(Map.of(
-                    "campo", "correo",
-                    "motivo", "debe proporcionar correo o teléfono"));
-        }
         if (request.getMensaje() != null && countLinks(request.getMensaje()) > 2) {
             invalidFields.add(Map.of(
                     "campo", "mensaje",

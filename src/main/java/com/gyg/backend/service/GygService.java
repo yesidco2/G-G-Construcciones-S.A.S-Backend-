@@ -96,8 +96,8 @@ public class GygService {
         if (nombre == null || nombre.isEmpty()) {
             throw new IllegalArgumentException("El nombre es requerido");
         }
-        if ((correo == null || correo.isEmpty()) && (telefono == null || telefono.isEmpty())) {
-            throw new IllegalArgumentException("Se requiere correo o teléfono");
+        if (correo == null || correo.isEmpty() || telefono == null || telefono.isEmpty()) {
+            throw new IllegalArgumentException("Se requieren correo y teléfono");
         }
         if (mensaje == null || mensaje.isEmpty()) {
             throw new IllegalArgumentException("El mensaje es requerido");
