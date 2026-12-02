@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gyg.backend.service.SupabaseAuth;
 import com.gyg.backend.dto.ChatRequest;
 import com.gyg.backend.dto.ContactoRequest;
-import com.gyg.backend.repository.NewsletterRepository;
-import com.gyg.backend.dto.NewsletterRequest;
 import com.gyg.backend.model.Obra;
 import com.gyg.backend.model.Rol;
 import com.gyg.backend.model.Usuario;
@@ -59,9 +57,6 @@ class GygControllerIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private NewsletterRepository newsletterRepository;
 
     @Autowired
     private SolicitudContactoRepository solicitudContactoRepository;
@@ -178,28 +173,6 @@ class GygControllerIntegrationTest {
     }
 
     @Test
-    void shouldStoreNewsletterConsentAndRequireIt() throws Exception {
-        String email = uniqueEmail();
-        NewsletterRequest request = new NewsletterRequest();
-        request.setCorreo(email);
-        request.setAceptaPolitica(true);
-
-        mockMvc.perform(post("/api/newsletter")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNoContent());
-        var saved = newsletterRepository.findByCorreo(email).orElseThrow();
-        org.junit.jupiter.api.Assertions.assertTrue(saved.isAceptaPolitica());
-        org.junit.jupiter.api.Assertions.assertEquals("test-policy-v1", saved.getVersionPolitica());
-        org.junit.jupiter.api.Assertions.assertNotNull(saved.getFechaConsentimiento());
-
-        mockMvc.perform(post("/api/newsletter")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"correo\":\"" + uniqueEmail() + "\"}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void shouldRejectRequestBodiesAboveConfiguredLimit() throws Exception {
         mockMvc.perform(post("/api/chat")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -225,7 +198,7 @@ class GygControllerIntegrationTest {
 
     @Test
     void shouldAllowCaptchaHeaderInCorsPreflight() throws Exception {
-        mockMvc.perform(options("/api/newsletter")
+        mockMvc.perform(options("/api/contacto")
                         .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "POST")
                         .header("Access-Control-Request-Headers", "X-Captcha-Token"))

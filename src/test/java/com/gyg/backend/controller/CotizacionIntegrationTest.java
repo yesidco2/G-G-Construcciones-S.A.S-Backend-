@@ -14,6 +14,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -40,14 +43,17 @@ class CotizacionIntegrationTest {
 
     @Test
     void generaUnPdfPaginadoYRevisaLaTarifaAntesDeDescargar() throws Exception {
+        db.update("UPDATE apoyo.cotizador_tarifas SET activa = FALSE");
+        db.update("UPDATE apoyo.cotizador_condiciones SET activa = FALSE");
         String body = solicitud().toString();
+        LocalDate fechaCotizador = LocalDate.now(ZoneId.of("America/Bogota"));
         db.update("""
                 INSERT INTO apoyo.cotizador_tarifas
                     (servicio_id, unidad, tipo, precio_unitario, fuente, fecha_fuente, ubicacion, alcance,
                      vigente_desde, vigente_hasta, activa)
-                VALUES ('interventoria','servicio completo','REFERENCIA',12500,'Fuente de prueba',
-                    CURRENT_DATE,'Ciudad Prueba','Prueba local',CURRENT_DATE,CURRENT_DATE,TRUE)
-                """);
+                VALUES ('interventoria','mes','REFERENCIA',12500,'Fuente de prueba',
+                    ?,'Ciudad Prueba','Prueba local',?,?,TRUE)
+                """, fechaCotizador, fechaCotizador, fechaCotizador);
         var result = mvc.perform(post("/api/cotizaciones/vista-previa").contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(25000))
                 .andExpect(jsonPath("$.preliminar").value(true)).andReturn();
@@ -66,6 +72,35 @@ class CotizacionIntegrationTest {
         db.update("UPDATE apoyo.cotizador_tarifas SET precio_unitario = 13000 WHERE fuente = 'Fuente de prueba'");
         mvc.perform(post("/api/cotizaciones/pdf").header("If-Match", revision)
                 .contentType("application/json").content(body)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void tarifasDeReferenciaAlimentanVistaPreviaYPdfConImpuesto() throws Exception {
+        var body = json.createObjectNode();
+        body.put("nombre", "Cliente de referencia").put("correo", "referencia@example.com")
+                .put("telefono", "3000000000").put("ciudad", "Medellin")
+                .put("descripcion", "Proyecto para comprobar valores del tarifario");
+        body.putArray("items").addObject().put("servicioId", "diseno-estructural").put("cantidad", 100);
+
+        var preview = mvc.perform(post("/api/cotizaciones/vista-previa")
+                        .contentType("application/json").content(body.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].servicio.tarifa.precioUnitario").value(35000))
+                .andExpect(jsonPath("$.subtotal").value(3500000))
+                .andExpect(jsonPath("$.ajustes[0].nombre").value("Impuesto (19%)"))
+                .andExpect(jsonPath("$.ajustes[0].valor").value(665000))
+                .andExpect(jsonPath("$.total").value(4165000))
+                .andReturn();
+        String revision = json.readTree(preview.getResponse().getContentAsByteArray()).get("referencia").toString();
+        var pdf = mvc.perform(post("/api/cotizaciones/pdf").header("If-Match", revision)
+                        .contentType("application/json").content(body.toString()))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        try (var reader = new PdfReader(pdf)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertThat(text).contains("$ 35.000", "$ 3.500.000", "Impuesto (19%)", "$ 665.000", "$ 4.165.000");
+        }
     }
 
     @Test

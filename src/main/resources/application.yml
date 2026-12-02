@@ -68,7 +68,6 @@ app:
     public: ${APP_SWAGGER_PUBLIC:false}
   rate-limit:
     contacto-per-hour: ${APP_RATE_LIMIT_CONTACTO_PER_HOUR:5}
-    newsletter-per-hour: ${APP_RATE_LIMIT_NEWSLETTER_PER_HOUR:5}
     chat-per-minute: ${APP_RATE_LIMIT_CHAT_PER_MINUTE:20}
     seguimiento-per-minute: ${APP_RATE_LIMIT_SEGUIMIENTO_PER_MINUTE:10}
     seguimiento-attempts-per-15-min: ${APP_RATE_LIMIT_SEGUIMIENTO_ATTEMPTS_PER_15_MIN:20}

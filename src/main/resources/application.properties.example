@@ -25,7 +25,6 @@ app.captcha.ticket-ttl-seconds=${APP_CAPTCHA_TICKET_TTL_SECONDS:120}
 app.auth.admin-emails=${APP_ADMIN_EMAILS:}
 app.swagger.public=${APP_SWAGGER_PUBLIC:false}
 app.rate-limit.contacto-per-hour=${APP_RATE_LIMIT_CONTACTO_PER_HOUR:5}
-app.rate-limit.newsletter-per-hour=${APP_RATE_LIMIT_NEWSLETTER_PER_HOUR:5}
 app.rate-limit.chat-per-minute=${APP_RATE_LIMIT_CHAT_PER_MINUTE:20}
 app.rate-limit.seguimiento-per-minute=${APP_RATE_LIMIT_SEGUIMIENTO_PER_MINUTE:10}
 app.rate-limit.password-reset-per-hour=${APP_RATE_LIMIT_PASSWORD_RESET_PER_HOUR:5}

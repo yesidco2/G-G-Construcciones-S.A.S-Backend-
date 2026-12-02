@@ -50,7 +50,7 @@ La API escucha en `http://localhost:8080` salvo que `PORT` indique otro valor. C
 - Códigos de seguimiento protegidos mediante HMAC y cifrado recuperable.
 - Inducciones SST por obra con contenido versionado, QR, PIN, cuestionario, evidencia y revisión.
 - Cotizador con catálogo, vista previa y PDF.
-- Formularios de contacto y newsletter con consentimiento versionado.
+- Formulario de contacto con consentimiento versionado.
 - Chat local o Gemini opcional con consentimiento y retención configurable.
 - Límites de frecuencia persistidos para rutas sensibles.
 

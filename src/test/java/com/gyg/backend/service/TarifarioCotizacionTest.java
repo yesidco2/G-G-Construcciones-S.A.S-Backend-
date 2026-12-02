@@ -22,19 +22,19 @@ class TarifarioCotizacionTest {
 
     @Test
     void priorizaLaTarifaAprobadaYLocalDentroDeSuPeriodoYUnidad() {
-        tarifa("REFERENCIA", "Ciudad Prueba", 10, "servicio completo", FECHA, FECHA, true);
+        tarifa("REFERENCIA", "Ciudad Prueba", 10, "mes", FECHA, FECHA, true);
         assertThat(precio("Ciudad Prueba").tipo()).isEqualTo("REFERENCIA");
         assertThat(precio("Otra Ciudad")).isNull();
-        tarifa("APROBADA", "*", 20, "servicio completo", FECHA, null, true);
+        tarifa("APROBADA", "*", 20, "mes", FECHA, null, true);
         assertThat(precio("Ciudad Prueba").precioUnitario()).isEqualByComparingTo("20");
-        tarifa("APROBADA", "Ciudad Prueba", 30, "servicio completo", FECHA, FECHA, true);
+        tarifa("APROBADA", "Ciudad Prueba", 30, "mes", FECHA, FECHA, true);
         assertThat(precio(" ciudad prueba ").precioUnitario()).isEqualByComparingTo("30");
         assertThat(precio("Otra Ciudad").ubicacion()).isEqualTo("Colombia");
 
         tarifa("APROBADA", "Ciudad Prueba", 40, "hora", FECHA, null, true);
-        tarifa("APROBADA", "Ciudad Prueba", 50, "servicio completo", FECHA.plusDays(1), null, true);
-        tarifa("APROBADA", "Ciudad Prueba", 60, "servicio completo", FECHA.minusDays(3), FECHA.minusDays(1), true);
-        tarifa("APROBADA", "Ciudad Prueba", 70, "servicio completo", FECHA.minusDays(7), null, false);
+        tarifa("APROBADA", "Ciudad Prueba", 50, "mes", FECHA.plusDays(1), null, true);
+        tarifa("APROBADA", "Ciudad Prueba", 60, "mes", FECHA.minusDays(3), FECHA.minusDays(1), true);
+        tarifa("APROBADA", "Ciudad Prueba", 70, "mes", FECHA.minusDays(7), null, false);
         assertThat(precio("Ciudad Prueba").precioUnitario()).isEqualByComparingTo("30");
         db.update("UPDATE apoyo.cotizador_servicios SET unidad = 'visita' WHERE id = ?", SERVICIO);
         assertThat(precio("Ciudad Prueba")).isNull();
