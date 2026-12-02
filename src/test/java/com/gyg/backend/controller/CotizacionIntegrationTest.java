@@ -14,6 +14,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -43,13 +46,14 @@ class CotizacionIntegrationTest {
         db.update("UPDATE apoyo.cotizador_tarifas SET activa = FALSE");
         db.update("UPDATE apoyo.cotizador_condiciones SET activa = FALSE");
         String body = solicitud().toString();
+        LocalDate fechaCotizador = LocalDate.now(ZoneId.of("America/Bogota"));
         db.update("""
                 INSERT INTO apoyo.cotizador_tarifas
                     (servicio_id, unidad, tipo, precio_unitario, fuente, fecha_fuente, ubicacion, alcance,
                      vigente_desde, vigente_hasta, activa)
                 VALUES ('interventoria','mes','REFERENCIA',12500,'Fuente de prueba',
-                    CURRENT_DATE,'Ciudad Prueba','Prueba local',CURRENT_DATE,CURRENT_DATE,TRUE)
-                """);
+                    ?,'Ciudad Prueba','Prueba local',?,?,TRUE)
+                """, fechaCotizador, fechaCotizador, fechaCotizador);
         var result = mvc.perform(post("/api/cotizaciones/vista-previa").contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(25000))
                 .andExpect(jsonPath("$.preliminar").value(true)).andReturn();
