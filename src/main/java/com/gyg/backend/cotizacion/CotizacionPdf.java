@@ -197,7 +197,8 @@ public class CotizacionPdf {
             tabla.addCell(valor);
         }
         doc.add(tabla);
-        doc.add(new Paragraph("Valores expresados en pesos colombianos (COP).", fuente(8, false, SECUNDARIO)));
+        doc.add(new Paragraph("Valores expresados en pesos colombianos (COP). Los impuestos y ajustes aplicables se muestran por separado.",
+                fuente(8, false, SECUNDARIO)));
     }
 
     private static PdfPTable tabla(float... anchos) {
@@ -248,7 +249,9 @@ public class CotizacionPdf {
         var moneda = NumberFormat.getCurrencyInstance(CO);
         moneda.setMinimumFractionDigits(0);
         moneda.setMaximumFractionDigits(2);
-        return moneda.format(valor);
+        // OpenPDF's built-in Helvetica uses WinAnsi; an NBSP emitted by the
+        // Colombian formatter is not representable and becomes a missing glyph.
+        return moneda.format(valor).replace('\u00A0', ' ');
     }
 
     private static String limpiar(String valor) {
