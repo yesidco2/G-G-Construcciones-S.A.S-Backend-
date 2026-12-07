@@ -30,6 +30,10 @@ public class DocumentosObraService {
                 .orElseThrow(() -> new ResourceNotFoundException("Documento no encontrado."));
     }
 
+    boolean eliminar(long obra, long id) {
+        return db.update("DELETE FROM apoyo.documentos_obra WHERE obra_id = ? AND id = ?", obra, id) > 0;
+    }
+
     @Transactional
     public void guardar(long obra, MultipartFile archivo) throws IOException {
         if (archivo.isEmpty() || archivo.getSize() > 5L * 1024 * 1024) {

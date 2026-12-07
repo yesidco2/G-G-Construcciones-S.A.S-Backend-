@@ -531,9 +531,13 @@ class GygControllerIntegrationTest {
         mockMvc.perform(get("/api/panel/obras").with(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value((int) id))
-                .andExpect(jsonPath("$[0].creadoPor").value(engineer.getEmail()));
+                .andExpect(jsonPath("$[0].creadoPor").doesNotExist());
         engineer.setNombre("  Sandra Gómez  ");
         usuarioRepository.saveAndFlush(engineer);
+        mockMvc.perform(get("/api/panel/obras").with(principal))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value((int) id))
+                .andExpect(jsonPath("$[0].creadoPor").value("Sandra Gómez"));
         mockMvc.perform(patch("/api/panel/obras/{id}/progreso", id).with(admin)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"progreso\":20}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.creadoPor").value("Sandra Gómez"));
@@ -570,6 +574,7 @@ class GygControllerIntegrationTest {
         org.junit.jupiter.api.Assertions.assertNotEquals(original, persisted.getCodigoCifrado());
         mockMvc.perform(get("/api/panel/obras/{id}", id).with(principal))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cliente").value("Cliente externo"))
+                .andExpect(jsonPath("$.creadoPor").value("Ana Pérez"))
                 .andExpect(jsonPath("$.codigoSeguimiento").value(original));
         mockMvc.perform(get("/api/panel/obras").with(principal))
                 .andExpect(status().isOk())
@@ -593,6 +598,18 @@ class GygControllerIntegrationTest {
         var otherPrincipal = authentication(new UsernamePasswordAuthenticationToken(
                 other, null, List.of(new SimpleGrantedAuthority("ROLE_INGENIERO"))));
         mockMvc.perform(get(documentos + "/" + docId).with(otherPrincipal)).andExpect(status().isForbidden());
+        mockMvc.perform(delete(documentos + "/" + docId).with(otherPrincipal)).andExpect(status().isForbidden());
+        mockMvc.perform(delete(documentos + "/" + docId).with(principal)).andExpect(status().isNoContent());
+        mockMvc.perform(delete(documentos + "/" + docId).with(principal)).andExpect(status().isNoContent());
+        mockMvc.perform(get(documentos).with(principal)).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get(documentos + "/" + docId).with(principal)).andExpect(status().isNotFound());
+        mockMvc.perform(trackingRequest(original)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentos", hasSize(0)));
+        mockMvc.perform(post("/api/obras/seguimiento/documentos/" + docId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("codigo", original))))
+                .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/panel/obras/{id}/codigo-seguimiento", id).with(otherPrincipal))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/panel/obras/{id}", id).with(otherPrincipal))

@@ -12,7 +12,7 @@ import java.util.List;
 public interface AuditoriaEventoRepository extends JpaRepository<AuditoriaEvento, Long> {
     @Query("""
             SELECT e.obraId AS obraId,
-                   COALESCE(NULLIF(TRIM(u.nombre), ''), NULLIF(TRIM(u.email), '')) AS nombre
+                   NULLIF(TRIM(u.nombre), '') AS nombre
             FROM AuditoriaEvento e JOIN Usuario u ON u.supabaseUid = e.actorUid
             WHERE e.id IN (SELECT MIN(c.id) FROM AuditoriaEvento c
                            WHERE c.obraId IN :obraIds AND c.accion = 'OBRA_CREADA'

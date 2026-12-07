@@ -27,6 +27,7 @@ public class PanelObrasService {
     private final ObraRepository obraRepository;
     private final ObraImageService imageService;
     private final FotosObraService fotosObraService;
+    private final DocumentosObraService documentosObraService;
     private final UsuarioRepository usuarioRepository;
     private final AuditoriaEventoRepository auditRepository;
     private final TrackingCodeService trackingCodeService;
@@ -35,12 +36,14 @@ public class PanelObrasService {
             ObraRepository obraRepository,
             ObraImageService imageService,
             FotosObraService fotosObraService,
+            DocumentosObraService documentosObraService,
             UsuarioRepository usuarioRepository,
             AuditoriaEventoRepository auditRepository,
             TrackingCodeService trackingCodeService) {
         this.obraRepository = obraRepository;
         this.imageService = imageService;
         this.fotosObraService = fotosObraService;
+        this.documentosObraService = documentosObraService;
         this.usuarioRepository = usuarioRepository;
         this.auditRepository = auditRepository;
         this.trackingCodeService = trackingCodeService;
@@ -52,7 +55,7 @@ public class PanelObrasService {
         List<Obra> obras = obraRepository.findAllByEliminadaEnIsNullOrderByIdDesc().stream()
                 .filter(obra -> actor.getRol() == Rol.ADMIN || obra.estaAsignadaA(actor.getId()))
                 .toList();
-        Map<Long, String> autores = autoresDeObras(actor, obras.stream().map(Obra::getId).toList());
+        Map<Long, String> autores = autoresDeObras(obras.stream().map(Obra::getId).toList());
         return obras.stream()
                 .map(obra -> toResponse(obra, codigoDe(obra), autores.get(obra.getId())))
                 .toList();
@@ -74,7 +77,7 @@ public class PanelObrasService {
     public ObraResponse obtener(Long obraId, Usuario actor) {
         Obra obra = loadActive(obraId);
         requireCanOperate(obra, actor);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     @Transactional
@@ -100,7 +103,7 @@ public class PanelObrasService {
         obra.setCodigoLegacy(false);
         Obra saved = obraRepository.saveAndFlush(obra);
         audit(actor, "OBRA_CREADA", saved.getId(), ip);
-        return toResponse(saved, actor, generatedCode.value());
+        return toResponse(saved, generatedCode.value());
     }
 
     @Transactional
@@ -113,7 +116,7 @@ public class PanelObrasService {
         }
         applyRequest(obra, request);
         audit(actor, "OBRA_ACTUALIZADA", obra.getId(), ip);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     @Transactional
@@ -182,7 +185,7 @@ public class PanelObrasService {
         }
 
         audit(actor, "OBRA_ACTUALIZADA", obra.getId(), ip);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     @Transactional
@@ -192,7 +195,7 @@ public class PanelObrasService {
         validateTransition(obra, request.getEstado());
         obra.setEstado(request.getEstado().name());
         audit(actor, "ESTADO_CAMBIADO", obra.getId(), ip);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     @Transactional
@@ -202,7 +205,7 @@ public class PanelObrasService {
         requireCanOperate(obra, actor);
         obra.setPorcentajeAvance(request.getProgreso());
         audit(actor, "PROGRESO_ACTUALIZADO", obra.getId(), ip);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     @Transactional
@@ -214,7 +217,7 @@ public class PanelObrasService {
         obra.setCodigoCifrado(trackingCodeService.encrypt(generatedCode.value(), generatedCode.hash()));
         obra.setCodigoLegacy(false);
         audit(actor, "CODIGO_SEGUIMIENTO_ROTADO", obra.getId(), ip);
-        return toResponse(obra, actor, generatedCode.value());
+        return toResponse(obra, generatedCode.value());
     }
 
     @Transactional
@@ -239,7 +242,7 @@ public class PanelObrasService {
         }
         obra.getAsignaciones().add(new AsignacionObra(ingeniero.getId(), actor.getSupabaseUid(), LocalDateTime.now()));
         audit(actor, "INGENIERO_ASIGNADO", obra.getId(), ip);
-        return toResponse(obra, actor, codigoDe(obra));
+        return toResponse(obra, codigoDe(obra));
     }
 
     private void applyRequest(Obra obra, ObraRequest request) {
@@ -373,8 +376,8 @@ public class PanelObrasService {
         }
     }
 
-    private Map<Long, String> autoresDeObras(Usuario actor, List<Long> obraIds) {
-        if (actor.getRol() != Rol.ADMIN || obraIds.isEmpty()) return Map.of();
+    private Map<Long, String> autoresDeObras(List<Long> obraIds) {
+        if (obraIds.isEmpty()) return Map.of();
         Map<Long, String> autores = new HashMap<>();
         for (var autor : auditRepository.buscarAutores(obraIds)) {
             autores.put(autor.getObraId(), autor.getNombre());
@@ -387,8 +390,8 @@ public class PanelObrasService {
                 : trackingCodeService.decrypt(obra.getCodigoCifrado(), obra.getCodigoHash());
     }
 
-    private ObraResponse toResponse(Obra obra, Usuario actor, String trackingCode) {
-        return toResponse(obra, trackingCode, autoresDeObras(actor, List.of(obra.getId())).get(obra.getId()));
+    private ObraResponse toResponse(Obra obra, String trackingCode) {
+        return toResponse(obra, trackingCode, autoresDeObras(List.of(obra.getId())).get(obra.getId()));
     }
 
     private ObraResponse toResponse(Obra obra, String trackingCode, String creadoPor) {
@@ -463,5 +466,13 @@ public class PanelObrasService {
         obra.getFotos().remove(obra.buscarFoto(fotoId));
         fotosObraService.contenido(obraId).eliminar(fotoId);
         audit(actor, "FOTO_OBRA_ELIMINADA", obraId, ip);
+    }
+
+    @Transactional
+    public void eliminarDocumento(long obraId, long documentoId, Usuario actor, String ip) {
+        requireCanOperate(loadForUpdate(obraId), actor);
+        if (documentosObraService.eliminar(obraId, documentoId)) {
+            audit(actor, "DOCUMENTO_OBRA_ELIMINADO", obraId, ip);
+        }
     }
 }
