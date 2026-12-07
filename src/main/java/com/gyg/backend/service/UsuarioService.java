@@ -31,7 +31,7 @@ public class UsuarioService {
 
     @Transactional
     Usuario obtenerOCrear(String uid, String email, boolean emailVerificado, Map<String, Object> claims) {
-        return usuarioRepository.findBySupabaseUid(uid)
+        return usuarioRepository.findBySupabaseUidForUpdate(uid)
                 .map(usuario -> {
                     return aplicarDatosDelToken(usuario, email, emailVerificado, claims)
                             ? usuarioRepository.save(usuario)
@@ -90,6 +90,7 @@ public class UsuarioService {
         Rol rol = emailVerificado && normalizedEmail != null
                 ? administradorRepository.findByEmail(normalizedEmail)
                         .filter(AdministradorAutorizado::isActivo)
+                        .filter(authorization -> java.util.Objects.equals(authorization.getId(), usuario.getId()))
                         .map(AdministradorAutorizado::getRol)
                         .orElse(assignedRole)
                 : assignedRole;

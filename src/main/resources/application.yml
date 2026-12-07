@@ -59,6 +59,7 @@ app:
   supabase:
     url: ${SUPABASE_URL:}
     publishable-key: ${SUPABASE_PUBLISHABLE_KEY:}
+    secret-key: ${SUPABASE_SECRET_KEY:}
   auth:
     admin-emails: ${APP_ADMIN_EMAILS:}
   tracking-code:

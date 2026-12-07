@@ -34,8 +34,10 @@ public class AdminAutorizadosController {
     public ResponseEntity<AdministradorAutorizadoDTO> crear(
             @Valid @RequestBody AutorizacionRequest request,
             @AuthenticationPrincipal Usuario actor) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(administracionService.crearAutorizacion(request, actor));
+        var autorizacion = administracionService.crearAutorizacion(request, actor);
+        HttpStatus status = autorizacion.estadoAlta() == AdministradorAutorizadoDTO.EstadoAlta.YA_AUTORIZADO
+                ? HttpStatus.OK : HttpStatus.CREATED;
+        return ResponseEntity.status(status).body(autorizacion);
     }
 
     @DeleteMapping("/{id}")

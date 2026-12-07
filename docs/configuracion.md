@@ -16,6 +16,7 @@
 | `DB_USER`, `DB_PASSWORD` | Credenciales de conexión. |
 | `SUPABASE_URL` | URL pública del proyecto de identidad. |
 | `SUPABASE_PUBLISHABLE_KEY` | Clave publicable usada para verificar con Supabase. |
+| `SUPABASE_SECRET_KEY` | Clave secreta de Supabase exclusiva del backend para altas de ingenieros. |
 | `APP_CORS_ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin rutas Markdown. |
 | `APP_ADMIN_EMAILS` | Correos iniciales autorizados como administradores. |
 | `APP_TRACKING_CODE_PEPPER` | Secreto estable de al menos 32 bytes para códigos de seguimiento. |
@@ -34,6 +35,16 @@
 ## Correo
 
 Configura `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS_ENABLE`, `SMTP_STARTTLS_REQUIRED` y los timeouts `SMTP_*_TIMEOUT_MS`. En planes de hosting que bloqueen SMTP saliente, la aplicación puede iniciar, pero el envío directo no funcionará; la autenticación por correo puede delegarse en el SMTP configurado en Supabase.
+
+### Invitaciones a ingenieros
+
+En Supabase Auth, configura **Site URL** con la URL completa del frontend (incluida la subruta si corresponde). En la plantilla **Invite user**, usa este enlace para que la persona confirme su correo y cree su contraseña en el portal.
+
+```html
+<a href="{{ .SiteURL }}?token_hash={{ .TokenHash }}#aceptar-invitacion">Aceptar invitación</a>
+```
+
+El proveedor SMTP de Supabase Auth debe poder entregar invitaciones a los destinatarios. El alta del portal usa la verificación de correo de Supabase y aplica Turnstile en el inicio de sesión habitual.
 
 ## Límites y privacidad
 

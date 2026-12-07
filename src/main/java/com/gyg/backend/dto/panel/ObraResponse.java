@@ -20,7 +20,8 @@ public record ObraResponse(
         LocalDate fechaFinEstimada,
         List<HitoObraResponse> hitos,
         List<FotoObraDTO> fotos,
-        String codigoSeguimiento) {
+        String codigoSeguimiento,
+        String creadoPor) {
 
     @Override
     public String toString() {
