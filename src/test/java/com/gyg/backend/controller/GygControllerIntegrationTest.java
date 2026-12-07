@@ -526,12 +526,12 @@ class GygControllerIntegrationTest {
         var created = objectMapper.readTree(result.getResponse().getContentAsString());
         long id = created.path("id").asLong();
         String original = created.path("codigoSeguimiento").asText();
-        assertFalse(created.has("creadoPor"));
+        assertEquals(engineer.getEmail(), created.path("creadoPor").asText());
         var admin = adminPrincipal();
         mockMvc.perform(get("/api/panel/obras").with(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value((int) id))
-                .andExpect(jsonPath("$[0].creadoPor").doesNotExist());
+                .andExpect(jsonPath("$[0].creadoPor").value(engineer.getEmail()));
         engineer.setNombre("  Sandra Gómez  ");
         usuarioRepository.saveAndFlush(engineer);
         mockMvc.perform(get("/api/panel/obras").with(principal))
