@@ -2,6 +2,7 @@ package com.gyg.backend.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gyg.backend.service.SupabaseAuth;
+import com.gyg.backend.service.EmailDeliveryException;
 import com.gyg.backend.dto.ChatRequest;
 import com.gyg.backend.dto.ContactoRequest;
 import com.gyg.backend.model.Obra;
@@ -27,11 +28,16 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.UUID;
 import java.util.List;
+import java.util.Optional;
+import java.util.Map;
+import java.time.Instant;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import javax.imageio.ImageIO;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -131,9 +137,116 @@ class GygControllerIntegrationTest {
 
         mockMvc.perform(get("/api/admin/usuarios"))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(engineerRequest(uniqueEmail())).andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/panel/obras/clientes"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void invitesNewEngineerAndClaimsTheSameAuthorizationOnlyAfterEmailConfirmation() throws Exception {
+        String email = uniqueEmail();
+        String uid = UUID.randomUUID().toString();
+        when(supabaseAuth.findEmailAccount(email))
+                .thenReturn(Optional.empty(), Optional.of(new SupabaseAuth.EmailAccount(uid, false)));
+        when(supabaseAuth.inviteEngineer(email)).thenReturn(Optional.empty());
+        var admin = adminPrincipal();
+        mockMvc.perform(engineerRequest("  " + email.toUpperCase(java.util.Locale.ROOT) + "  ").with(admin))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estadoAlta").value("INVITADO"))
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.rol").value("INGENIERO"))
+                .andExpect(jsonPath("$.activo").value(true));
+        long id = usuarioRepository.findByAutorizacionEmail(email).orElseThrow().getId();
+        assertNull(usuarioRepository.findById(id).orElseThrow().getSupabaseUid());
+
+        mockMvc.perform(engineerRequest(email).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoAlta").value("YA_AUTORIZADO"))
+                .andExpect(jsonPath("$.id").value(id));
+        verify(supabaseAuth, times(1)).inviteEngineer(email);
+        when(supabaseAuth.verify("invite-pending")).thenReturn(identity(uid, email, false));
+        mockMvc.perform(get("/api/panel/obras").header("Authorization", "Bearer invite-pending"))
+                .andExpect(status().isUnauthorized());
+        assertNull(usuarioRepository.findById(id).orElseThrow().getSupabaseUid());
+
+        when(supabaseAuth.verify("invite-confirmed")).thenReturn(identity(uid, email, true));
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer invite-confirmed"))
+                .andExpect(status().isOk());
+        assertEquals(id, usuarioRepository.findBySupabaseUid(uid).orElseThrow().getId());
+    }
+
+    @Test
+    void linksAnExistingAuthAccountWithoutInvitingItOrReplacingItsProfile() throws Exception {
+        String email = uniqueEmail();
+        Usuario existing = new Usuario();
+        existing.setEmail(email);
+        existing.setSupabaseUid(UUID.randomUUID().toString());
+        existing.setNombre("Ingeniera");
+        existing = usuarioRepository.saveAndFlush(existing);
+        when(supabaseAuth.findEmailAccount(email))
+                .thenReturn(Optional.of(new SupabaseAuth.EmailAccount(existing.getSupabaseUid(), true)));
+
+        mockMvc.perform(engineerRequest(email).with(adminPrincipal()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.estadoAlta").value("AUTORIZADO"))
+                .andExpect(jsonPath("$.id").value(existing.getId()));
+        var perfil = usuarioRepository.findById(existing.getId()).orElseThrow();
+        assertEquals("Ingeniera", perfil.getNombre());
+        assertEquals(email, perfil.getAutorizacionEmail());
+        assertEquals(Rol.INGENIERO, perfil.getRolAutorizado());
+        assertTrue(perfil.isAutorizacionActiva());
+        verify(supabaseAuth, never()).inviteEngineer(email);
+    }
+
+    @Test
+    void rollsBackFailedInvitationAndAllowsRetry() throws Exception {
+        String email = uniqueEmail();
+        when(supabaseAuth.findEmailAccount(email)).thenReturn(Optional.empty());
+        when(supabaseAuth.inviteEngineer(email)).thenThrow(new EmailDeliveryException()).thenReturn(Optional.empty());
+        var admin = adminPrincipal();
+        mockMvc.perform(engineerRequest(email).with(admin))
+                .andExpect(status().isServiceUnavailable());
+        assertTrue(usuarioRepository.findByAutorizacionEmail(email).isEmpty());
+        assertTrue(usuarioRepository.findByEmailIgnoreCase(email).isEmpty());
+        mockMvc.perform(engineerRequest(email).with(admin))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.estadoAlta").value("INVITADO"));
+    }
+
+    @Test
+    void leavesPublicSignupWithoutPanelAccessAndProtectsAssignedRoles() throws Exception {
+        String email = uniqueEmail();
+        String uid = UUID.randomUUID().toString();
+        when(supabaseAuth.verify("public-signup")).thenReturn(identity(uid, email, true));
+        mockMvc.perform(get("/api/panel/obras").header("Authorization", "Bearer public-signup"))
+                .andExpect(status().isUnauthorized());
+
+        Usuario publicUser = usuarioRepository.findBySupabaseUid(uid).orElseThrow();
+        assertNull(publicUser.getRol());
+        assertNull(publicUser.getAutorizacionEmail());
+        publicUser.setRol(Rol.CLIENTE);
+        usuarioRepository.saveAndFlush(publicUser);
+        mockMvc.perform(engineerRequest(email).with(adminPrincipal())).andExpect(status().isConflict());
+        assertEquals(Rol.CLIENTE, usuarioRepository.findById(publicUser.getId()).orElseThrow().getRol());
+        verify(supabaseAuth, never()).findEmailAccount(email);
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder engineerRequest(String email)
+            throws Exception {
+        return post("/api/admin/autorizados").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "rol", "INGENIERO")));
+    }
+
+    private SupabaseAuth.Identity identity(String uid, String email, boolean verified) {
+        return new SupabaseAuth.Identity(uid, email, verified, UUID.randomUUID().toString(), Instant.MAX);
+    }
+
+    private org.springframework.test.web.servlet.request.RequestPostProcessor adminPrincipal() {
+        Usuario admin = new Usuario();
+        admin.setEmail("test-admin@example.com");
+        admin.setRol(Rol.ADMIN);
+        admin.setSupabaseUid(UUID.randomUUID().toString());
+        return authentication(new UsernamePasswordAuthenticationToken(
+                admin, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
 
     @Test
@@ -395,6 +508,7 @@ class GygControllerIntegrationTest {
         Usuario engineer = new Usuario();
         engineer.setSupabaseUid(UUID.randomUUID().toString());
         engineer.setRol(Rol.INGENIERO);
+        engineer.setEmail(uniqueEmail());
         engineer = usuarioRepository.saveAndFlush(engineer);
         var principal = authentication(new UsernamePasswordAuthenticationToken(
                 engineer, null, List.of(new SimpleGrantedAuthority("ROLE_INGENIERO"))));
@@ -412,6 +526,21 @@ class GygControllerIntegrationTest {
         var created = objectMapper.readTree(result.getResponse().getContentAsString());
         long id = created.path("id").asLong();
         String original = created.path("codigoSeguimiento").asText();
+        assertFalse(created.has("creadoPor"));
+        var admin = adminPrincipal();
+        mockMvc.perform(get("/api/panel/obras").with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value((int) id))
+                .andExpect(jsonPath("$[0].creadoPor").value(engineer.getEmail()));
+        engineer.setNombre("  Sandra Gómez  ");
+        usuarioRepository.saveAndFlush(engineer);
+        mockMvc.perform(patch("/api/panel/obras/{id}/progreso", id).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"progreso\":20}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.creadoPor").value("Sandra Gómez"));
+        mockMvc.perform(patch("/api/panel/obras/{id}", id).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"descripcion\":\"Nueva descripción\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.creadoPor").value("Sandra Gómez"));
+
         byte[] pdf = "%PDF-1.4".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         var upload = new MockMultipartFile("archivo", "plano.pdf", "application/pdf", pdf);
         String documentos = "/api/panel/obras/" + id + "/documentos";
@@ -455,7 +584,8 @@ class GygControllerIntegrationTest {
                 .andExpect(jsonPath("$.cliente").value("Cliente actualizado"))
                 .andExpect(jsonPath("$.codigoSeguimiento").value(original));
         mockMvc.perform(trackingRequest(original)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.documentos[0].nombre").value("plano.pdf"));
+                .andExpect(jsonPath("$.documentos[0].nombre").value("plano.pdf"))
+                .andExpect(jsonPath("$.creadoPor").doesNotExist());
 
         Usuario other = new Usuario();
         other.setId(Long.MAX_VALUE);
@@ -477,6 +607,11 @@ class GygControllerIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.codigoSeguimiento").value(nextCode));
         mockMvc.perform(trackingRequest(original)).andExpect(status().isNotFound());
         mockMvc.perform(trackingRequest(nextCode)).andExpect(status().isOk());
+
+        jdbcTemplate.update("DELETE FROM apoyo.auditoria_eventos WHERE obra_id = ? AND accion = 'OBRA_CREADA'", id);
+        mockMvc.perform(get("/api/panel/obras/{id}", id).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.creadoPor").doesNotExist());
+
         mockMvc.perform(post("/api/panel/obras").with(principal)
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"nombre":"Obra sin cliente","categoria":"CIVIL","estado":"PLANIFICADA","progreso":0}

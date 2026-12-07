@@ -2,6 +2,7 @@ package com.gyg.backend.service;
 
 import com.gyg.backend.dto.ActualizarUsuarioRequest;
 import com.gyg.backend.dto.AdministradorAutorizadoDTO;
+import com.gyg.backend.dto.AdministradorAutorizadoDTO.EstadoAlta;
 import com.gyg.backend.dto.AutorizacionRequest;
 import com.gyg.backend.dto.UsuarioAdminDTO;
 import com.gyg.backend.exception.ConflictException;
@@ -23,12 +24,15 @@ public class AdministracionService {
 
     private final AdministradorAutorizadoRepository autorizadoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final SupabaseAuth supabaseAuth;
 
     public AdministracionService(
             AdministradorAutorizadoRepository autorizadoRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            SupabaseAuth supabaseAuth) {
         this.autorizadoRepository = autorizadoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.supabaseAuth = supabaseAuth;
     }
 
     @Transactional(readOnly = true)
@@ -41,19 +45,86 @@ public class AdministracionService {
     @Transactional
     public AdministradorAutorizadoDTO crearAutorizacion(AutorizacionRequest request, Usuario actor) {
         String email = normalizarEmail(request.email());
+        Rol rol = Rol.valueOf(request.rol());
+        lockAdministratorState();
+        if (rol == Rol.INGENIERO) return agregarIngeniero(email, actor);
         if (autorizadoRepository.findByEmail(email).isPresent()) {
             throw new ConflictException("El correo ya tiene una autorización registrada.");
         }
 
         AdministradorAutorizado autorizado = new AdministradorAutorizado();
         autorizado.setEmail(email);
-        autorizado.setRol(Rol.valueOf(request.rol()));
+        autorizado.setRol(rol);
         autorizado.setActivo(true);
         autorizado.setCreadoPor(actor.getEmail());
         try {
             return AdministradorAutorizadoDTO.from(autorizadoRepository.saveAndFlush(autorizado));
         } catch (DataIntegrityViolationException exception) {
             throw new ConflictException("El correo ya tiene una autorización registrada.");
+        }
+    }
+
+    private AdministradorAutorizadoDTO agregarIngeniero(String email, Usuario actor) {
+        Usuario perfil = usuarioRepository.findAuthorizationForUpdate(email)
+                .or(() -> usuarioRepository.findByNormalizedEmailForUpdate(email))
+                .orElse(null);
+        verificarRolParaAlta(perfil, email);
+        var existente = autorizadoRepository.findByEmail(email).orElse(null);
+        boolean yaAutorizado = existente != null && existente.isActivo();
+        if (yaAutorizado && perfil != null && perfil.getSupabaseUid() != null) {
+            return AdministradorAutorizadoDTO.from(existente, EstadoAlta.YA_AUTORIZADO);
+        }
+
+        var cuenta = supabaseAuth.findEmailAccount(email).orElse(null);
+        if (cuenta != null) {
+            Usuario vinculado = usuarioRepository.findBySupabaseUidForUpdate(cuenta.uid()).orElse(null);
+            if (vinculado != null) {
+                if (perfil != null && !perfil.getId().equals(vinculado.getId())) {
+                    throw new ConflictException("El correo está relacionado con otro perfil.");
+                }
+                perfil = vinculado;
+                verificarRolParaAlta(perfil, email);
+            }
+        }
+        if (perfil != null && perfil.getSupabaseUid() != null
+                && (cuenta == null || !perfil.getSupabaseUid().equals(cuenta.uid()))) {
+            throw new ConflictException("El correo está relacionado con otro perfil.");
+        }
+
+        if (yaAutorizado && cuenta != null && !cuenta.confirmed()) {
+            return AdministradorAutorizadoDTO.from(existente, EstadoAlta.YA_AUTORIZADO);
+        }
+        var autorizacion = existente == null ? new AdministradorAutorizado() : existente;
+        if (perfil != null) autorizacion.setId(perfil.getId());
+        autorizacion.setEmail(email);
+        autorizacion.setRol(Rol.INGENIERO);
+        autorizacion.setActivo(true);
+        if (autorizacion.getCreadoPor() == null) autorizacion.setCreadoPor(actor.getEmail());
+        // Reserve the unique authorization before contacting the mail provider.
+        // A failed invite rolls back this authorization in the same transaction.
+        var guardada = autorizadoRepository.saveAndFlush(autorizacion);
+        boolean invitacionEnviada = false;
+        if (cuenta == null) {
+            cuenta = supabaseAuth.inviteEngineer(email).orElse(null);
+            invitacionEnviada = cuenta == null;
+        }
+        EstadoAlta estado = invitacionEnviada ? EstadoAlta.INVITADO : EstadoAlta.PENDIENTE_CONFIRMACION;
+        if (cuenta != null && cuenta.confirmed()) {
+            Usuario cuentaLocal = usuarioRepository.findByIdForUpdate(guardada.getId()).orElseThrow();
+            cuentaLocal.setSupabaseUid(cuenta.uid());
+            cuentaLocal.setEmail(email);
+            cuentaLocal.setRol(Rol.INGENIERO);
+            usuarioRepository.saveAndFlush(cuentaLocal);
+            estado = EstadoAlta.AUTORIZADO;
+        }
+        return AdministradorAutorizadoDTO.from(guardada, estado);
+    }
+
+    private static void verificarRolParaAlta(Usuario perfil, String email) {
+        if (perfil != null && ((perfil.getRol() != null && perfil.getRol() != Rol.INGENIERO)
+                || (perfil.getRolAutorizado() != null && perfil.getRolAutorizado() != Rol.INGENIERO)
+                || (perfil.getAutorizacionEmail() != null && !email.equals(perfil.getAutorizacionEmail())))) {
+            throw new ConflictException("El perfil ya tiene un rol o una autorización asignada.");
         }
     }
 
@@ -182,7 +253,7 @@ public class AdministracionService {
     }
 
     private static String normalizarEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return email.strip().toLowerCase(Locale.ROOT);
     }
 
     private static boolean esMismoCorreo(String left, String right) {

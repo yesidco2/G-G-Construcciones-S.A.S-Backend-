@@ -20,7 +20,7 @@ class AdministracionServiceTest {
     void shouldLockAdministratorStateBeforeUpdatingUser() {
         UsuarioRepository users = mock(UsuarioRepository.class);
         AdministradorAutorizadoRepository authorizations = mock(AdministradorAutorizadoRepository.class);
-        AdministracionService service = new AdministracionService(authorizations, users);
+        AdministracionService service = new AdministracionService(authorizations, users, mock(SupabaseAuth.class));
 
         Usuario target = user(1L, "target@example.com", Rol.ADMIN);
         Usuario actor = user(2L, "actor@example.com", Rol.ADMIN);
@@ -41,7 +41,7 @@ class AdministracionServiceTest {
     void shouldAssignClientRoleOnlyThroughAdministratorUserManagement() {
         UsuarioRepository users = mock(UsuarioRepository.class);
         AdministradorAutorizadoRepository authorizations = mock(AdministradorAutorizadoRepository.class);
-        AdministracionService service = new AdministracionService(authorizations, users);
+        AdministracionService service = new AdministracionService(authorizations, users, mock(SupabaseAuth.class));
         Usuario target = user(1L, "client@example.com", null);
         Usuario actor = user(2L, "admin@example.com", Rol.ADMIN);
         when(users.findByIdForUpdate(1L)).thenReturn(Optional.of(target));

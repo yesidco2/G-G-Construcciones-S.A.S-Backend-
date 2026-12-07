@@ -48,6 +48,7 @@ app.cors.dev-origins=${APP_CORS_DEV_ORIGINS:http://localhost:*,http://127.0.0.1:
 
 app.supabase.url=${SUPABASE_URL:}
 app.supabase.publishable-key=${SUPABASE_PUBLISHABLE_KEY:}
+app.supabase.secret-key=${SUPABASE_SECRET_KEY:}
 app.chat.gemini.enabled=${APP_CHAT_GEMINI_ENABLED:false}
 app.chat.gemini.api-key=${GEMINI_API_KEY:}
 app.chat.gemini.model=${APP_CHAT_GEMINI_MODEL:gemini-3.6-flash}

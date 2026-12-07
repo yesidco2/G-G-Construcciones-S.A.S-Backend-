@@ -27,7 +27,15 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     List<Usuario> findActiveAuthorizationsForUpdate(@Param("rol") Rol rol);
     Optional<Usuario> findBySupabaseUid(String supabaseUid);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM Usuario u WHERE u.supabaseUid = :uid")
+    Optional<Usuario> findBySupabaseUidForUpdate(@Param("uid") String uid);
+
     Optional<Usuario> findByEmailIgnoreCase(String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM Usuario u WHERE LOWER(TRIM(u.email)) = :email")
+    Optional<Usuario> findByNormalizedEmailForUpdate(@Param("email") String email);
 
     @Query("SELECT u FROM Usuario u WHERE u.supabaseUid IS NOT NULL ORDER BY u.email")
     List<Usuario> findAllByOrderByEmailAsc();

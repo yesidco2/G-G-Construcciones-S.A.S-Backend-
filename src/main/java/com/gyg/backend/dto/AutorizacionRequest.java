@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.Locale;
+
 public record AutorizacionRequest(
         @NotBlank(message = "El correo es obligatorio.")
         @Email(message = "El correo no tiene un formato válido.")
@@ -15,4 +17,7 @@ public record AutorizacionRequest(
         @Pattern(regexp = "^(INGENIERO|ADMIN)$",
                 message = "El rol debe ser INGENIERO o ADMIN.")
         String rol) {
+    public AutorizacionRequest {
+        if (email != null) email = email.strip().toLowerCase(Locale.ROOT);
+    }
 }

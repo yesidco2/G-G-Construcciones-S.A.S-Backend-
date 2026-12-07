@@ -38,7 +38,7 @@ class UsuarioServiceTest {
         usuario.setSupabaseUid("supabase-uid");
         usuario.setEmail("admin@example.com");
 
-        when(usuarioRepository.findBySupabaseUid("supabase-uid")).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findBySupabaseUidForUpdate("supabase-uid")).thenReturn(Optional.of(usuario));
         lenient().when(usuarioRepository.save(any(Usuario.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
