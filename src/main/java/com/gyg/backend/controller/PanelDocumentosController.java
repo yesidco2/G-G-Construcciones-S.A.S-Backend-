@@ -4,6 +4,7 @@ import com.gyg.backend.model.Usuario;
 import com.gyg.backend.dto.DocumentoDTO;
 import com.gyg.backend.service.DocumentosObraService;
 import com.gyg.backend.service.PanelObrasService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -40,5 +41,12 @@ public class PanelDocumentosController {
         obras.obtener(obraId, actor);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
                 .body(documentos.leer(obraId, id));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable long obraId, @PathVariable long id, @AuthenticationPrincipal Usuario actor,
+                         HttpServletRequest request) {
+        obras.eliminarDocumento(obraId, id, actor, request.getRemoteAddr());
     }
 }
