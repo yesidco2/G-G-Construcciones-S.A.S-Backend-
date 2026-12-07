@@ -380,7 +380,7 @@ public class PanelObrasService {
         if (obraIds.isEmpty()) return Map.of();
         Map<Long, String> autores = new HashMap<>();
         for (var autor : auditRepository.buscarAutores(obraIds)) {
-            autores.put(autor.getObraId(), autor.getNombre());
+            autores.put(autor.getObraId(), autor.getIdentidad());
         }
         return autores;
     }
